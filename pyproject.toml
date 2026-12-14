@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "context-continuity"
+version = "0.1.0"
+description = "Resumable, tamper-evident checkpoints for long-running AI coding tasks"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {file = "LICENSE"}
+authors = [{name = "灵动科技"}]
+keywords = ["codex", "checkpoint", "context", "recovery", "ai-agents"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/xx18771007680/context-continuity"
+Repository = "https://github.com/xx18771007680/context-continuity"
+Issues = "https://github.com/xx18771007680/context-continuity/issues"
+
+[project.scripts]
+context-checkpoint = "context_continuity.checkpoint:main"
+context-config = "context_continuity.config:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
