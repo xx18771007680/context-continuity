@@ -1,35 +1,38 @@
 # Context Continuity by 灵动科技
 
-> Make long-running AI coding tasks resumable, verifiable, and safer to continue.
+[简体中文](README.md) | [English](README_EN.md)
 
-An open-source project by **灵动科技**.
+> 让长时间运行的 AI 编程任务可恢复、可验证，并能更安全地继续执行。
 
-![Real-world context reduction](assets/real-world-results-hero.png)
+**灵动科技**开源项目。
 
-Context Continuity combines native context compaction, persistent checkpoints, recovery guards, and bounded phase handoffs. It does not enlarge a model's context window. Instead, it keeps long tasks recoverable while reducing repeated historical context.
+![真实场景上下文缩减效果](assets/real-world-results-hero.png)
 
-## Real-world result
+Context Continuity 将原生上下文压缩、持久化检查点、恢复保护和有边界的阶段交接结合起来。它不会扩大模型的上下文窗口，而是在减少历史上下文重复传递的同时，让长任务保持可恢复性。
 
-One observed native compaction event reduced active context from `294,828` to `24,165` tokens:
+## 真实场景结果
 
-- context reduction: `91.8%`;
-- historical context removed from subsequent replay: `270,663` tokens;
-- observation period for the current operational sample: 5 consecutive days;
-- completed managed tasks in that sample: 155.
+一次实测的原生上下文压缩将活动上下文从 `294,828` tokens 降至 `24,165` tokens：
 
-This is an active-context reduction measurement, not a claim that the total API bill fell by 91.8%. See [the measurement methodology](docs/token-methodology.md).
+- 上下文缩减：`91.8%`；
+- 后续请求不再重复传递的历史上下文：`270,663` tokens；
+- 当前运行样本观察周期：连续 5 天；
+- 该样本中已完成的受管任务：155 个。
 
-## Repository status
+这是活动上下文缩减指标，并不代表 API 总费用下降了 91.8%。具体边界请参阅[测量方法](docs/token-methodology.md)。
 
-This directory is the single source of truth for the public repository. Version `0.1.0` is an alpha release candidate.
+## 仓库状态
 
-Public-ready content belongs here. Internal research history, runtime checkpoints, machine-specific configuration, private evidence, and unsanitized source remain outside this directory and must never be copied into a public release.
+本目录是公开仓库的唯一事实来源。当前版本 `0.1.0` 为 Alpha 候选版本。
 
-## Planned repository layout
+只有可公开内容属于此仓库。内部研究历史、运行时检查点、机器专属配置、私有证据和未脱敏源码均保留在仓库之外，禁止复制进公开发布内容。
+
+## 仓库结构
 
 ```text
 .
 ├── README.md
+├── README_EN.md
 ├── LICENSE
 ├── CHANGELOG.md
 ├── SECURITY.md
@@ -47,38 +50,38 @@ Public-ready content belongs here. Internal research history, runtime checkpoint
 └── tests/
 ```
 
-## Publication boundary
+## 公开边界
 
-Allowed in this directory:
+本仓库允许包含：
 
-- parameterized, standalone source code;
-- public Skill and Hook files;
-- optional integrations with explicit dependency boundaries;
-- synthetic examples and sanitized evidence;
-- tests that run without private services or local absolute paths;
-- public documentation and media assets.
+- 参数化、可独立运行的源码；
+- 公开的 Skill 与 Hook 文件；
+- 依赖边界明确的可选集成；
+- 合成示例和已脱敏证据；
+- 无需私有服务或本机绝对路径即可运行的测试；
+- 公开文档和媒体资源。
 
-Not allowed in this directory:
+本仓库禁止包含：
 
-- runtime checkpoint folders, locks, caches, logs, or screenshots;
-- credentials, cookies, tokens, private paths, personal data, or customer data;
-- machine-specific configuration or absolute home-directory paths;
-- internal databases, service registries, deployment records, or raw transcripts;
-- source files that still depend on a private workspace layout.
+- 运行时检查点目录、锁、缓存、日志或截图；
+- 凭据、Cookie、Token、私有路径、个人数据或客户数据；
+- 机器专属配置或用户主目录绝对路径；
+- 内部数据库、服务注册表、部署记录或原始会话；
+- 仍依赖私有工作区结构的源码。
 
-## Release gates
+## 发布门禁
 
-The first public release requires all items in [the release plan](docs/release-plan.md) to pass. In particular, the extracted package must install and run in a clean environment without access to the private development workspace.
+首次公开发布前，[发布计划](docs/release-plan.md)中的所有项目都必须通过。尤其是抽取后的软件包必须能在无法访问私有开发工作区的干净环境中安装和运行。
 
-## Install the Python CLI
+## 安装 Python CLI
 
-From a clone of this repository:
+克隆本仓库后运行：
 
 ```bash
 python3 -m pip install .
 ```
 
-Create a checkpoint in the default project-local `.context-continuity/` directory:
+在项目默认的 `.context-continuity/` 目录中创建检查点：
 
 ```bash
 context-checkpoint init \
@@ -91,21 +94,21 @@ context-checkpoint init \
   --next-action "Inspect the target source"
 ```
 
-Set `CONTEXT_CONTINUITY_STATE_DIR` to choose another state directory. Run `context-checkpoint --help` for all commands.
+设置 `CONTEXT_CONTINUITY_STATE_DIR` 可指定其他状态目录。运行 `context-checkpoint --help` 可查看全部命令。
 
-For upgrades, uninstall, recovery, and troubleshooting, see the [user guide](docs/user-guide.md).
+升级、卸载、恢复和故障排查请参阅[用户指南](docs/user-guide.md)。
 
-## Install the Codex Skill and Hook
+## 安装 Codex Skill 与 Hook
 
-Copy `skill/` to `.codex/skills/context-continuity/` in the target project. Copy `hooks/continuity_guard.py` to `.codex/hooks/`, then register it for `SessionStart` and `UserPromptSubmit` using the current Codex Hook configuration format.
+将 `skill/` 复制到目标项目的 `.codex/skills/context-continuity/`，将 `hooks/continuity_guard.py` 复制到 `.codex/hooks/`，然后按照当前 Codex Hook 配置格式，为 `SessionStart` 和 `UserPromptSubmit` 注册该 Hook。
 
-The Hook defaults to `.context-continuity/` and the project-local Skill script. Both locations can be overridden with `CONTEXT_CONTINUITY_STATE_DIR` and `CONTEXT_CONTINUITY_CHECKPOINT_SCRIPT`.
+Hook 默认使用 `.context-continuity/` 和项目本地的 Skill 脚本。可通过 `CONTEXT_CONTINUITY_STATE_DIR` 和 `CONTEXT_CONTINUITY_CHECKPOINT_SCRIPT` 覆盖这两个位置。
 
-## Existing public assets
+## 公开资源
 
-- [PNG hero image](assets/real-world-results-hero.png)
-- [Editable SVG hero image](assets/real-world-results-hero.svg)
+- [PNG 主视觉图](assets/real-world-results-hero.png)
+- [可编辑 SVG 主视觉图](assets/real-world-results-hero.svg)
 
-## License
+## 许可证
 
-Released under the [MIT License](LICENSE).
+本项目采用 [MIT License](LICENSE) 开源。
