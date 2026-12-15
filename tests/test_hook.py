@@ -29,3 +29,35 @@ class ContinuityHookTests(unittest.TestCase):
         self.assertTrue(result["suppressOutput"])
         self.assertEqual(result["hookSpecificOutput"]["hookEventName"], "SessionStart")
         self.assertIn("CONTEXT_CONTINUITY", result["hookSpecificOutput"]["additionalContext"])
+
+    def test_directed_resume_with_explicit_authorization_is_recognized(self) -> None:
+        prompt = (
+            "I explicitly authorize exactly one run and no retries.\n"
+            "继续指定任务：task-20261215-example"
+        )
+        self.assertTrue(MODULE.has_directed_authorization(prompt))
+
+        context = MODULE.build_additional_context(
+            {"hook_event_name": "UserPromptSubmit", "prompt": prompt},
+            REPOSITORY_ROOT,
+        )
+        self.assertIn("authorization candidate", context)
+        self.assertIn("continue without asking again", context)
+
+    def test_resume_without_explicit_authorization_is_not_authorized(self) -> None:
+        self.assertFalse(
+            MODULE.has_directed_authorization(
+                "继续指定任务：task-20261215-example\nValidate and continue."
+            )
+        )
+
+    def test_handoff_policy_prevents_authorization_request_loop(self) -> None:
+        context = MODULE.build_additional_context(
+            {
+                "hook_event_name": "UserPromptSubmit",
+                "prompt": "Implement authorization recovery, test it, and document verification.",
+            },
+            REPOSITORY_ROOT,
+        )
+        self.assertIn("do not emit a /clear handoff", context)
+        self.assertIn("Never invent authorization text", context)

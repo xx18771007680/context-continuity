@@ -61,6 +61,11 @@ RECOVERY_SIGNALS = (
     "resume",
 )
 DIRECTED_TASK_RE = re.compile(r"继续指定任务\s*[：:]\s*(task-[a-z0-9-]+)", re.IGNORECASE)
+EXPLICIT_AUTHORIZATION_RE = re.compile(
+    r"(?:我(?:在此|现)?明确?授权|现(?:在)?授权|明确授权|授权执行|同意执行|批准执行|"
+    r"I\s+(?:hereby\s+)?authori[sz]e|explicitly\s+authori[sz]e)",
+    re.IGNORECASE,
+)
 DIRECTED_HANDOFF_POLICY = (
     "Context Continuity handoff format is mandatory only for a validated active or blocked task "
     "that still has a concrete next action. Never emit a /clear handoff for a task whose "
@@ -70,7 +75,19 @@ DIRECTED_HANDOFF_POLICY = (
     "(1) the immutable original task title from the validated checkpoint, "
     "(2) `继续指定任务：<task-id>`, "
     "(3) `恢复：<absolute recovery path>`, and (4) the validate-first continuation rule. "
-    "Never substitute the legacy `继续上一个任务` handoff when a validated task id is available."
+    "Never substitute the legacy `继续上一个任务` handoff when a validated task id is available. "
+    "If the concrete next action is to obtain fresh explicit authorization, do not emit a /clear "
+    "handoff that merely repeats that authorization request. Ask for authorization in the current "
+    "session. After the user grants it, persist the granted scope and constraints before continuing "
+    "or handing off. Never invent authorization text on the user's behalf."
+)
+DIRECTED_AUTHORIZATION_POLICY = (
+    "Context Continuity authorization candidate: the current directed-resume prompt contains an "
+    "explicit user authorization statement. Validate the named checkpoint first, then compare that "
+    "statement with the exact blocked action, scope, count, retry policy, and other constraints. If "
+    "they match, record the authorization in the checkpoint and continue without asking again. If "
+    "they do not match exactly, explain the mismatch and request only the missing authorization. A "
+    "resume request without an explicit authorization statement is never authorization."
 )
 ACTION_RE = re.compile(
     r"(?:重做|重构|建设|实现|开发|搭建|改进|优化|整理|编写|生成|制作|输出|"
@@ -361,6 +378,13 @@ def explicitly_requests_recovery(prompt: str) -> bool:
     )
 
 
+def has_directed_authorization(prompt: str) -> bool:
+    """Recognize an explicit authorization carried by a directed resume request."""
+    return bool(DIRECTED_TASK_RE.search(prompt)) and bool(
+        EXPLICIT_AUTHORIZATION_RE.search(prompt)
+    )
+
+
 def build_additional_context(event: dict[str, Any], root: Path) -> str:
     event_name = str(event.get("hook_event_name") or "SessionStart")
     session_source = str(event.get("source") or "")
@@ -403,6 +427,9 @@ def build_additional_context(event: dict[str, Any], root: Path) -> str:
         )
         if not directed_task_is_completed(root, prompt):
             lines.append(DIRECTED_HANDOFF_POLICY)
+
+    if event_name == "UserPromptSubmit" and has_directed_authorization(prompt):
+        lines.append(DIRECTED_AUTHORIZATION_POLICY)
 
     if event_name == "UserPromptSubmit":
         serena_project = serena_project_for_prompt(prompt, root)
