@@ -31,6 +31,17 @@ context-checkpoint validate --task-id task-YYYYMMDD-HHMMSS-abcdef
 
 If validation succeeds, read that task's generated recovery file and continue only from its recorded next action. If validation fails, preserve the task directory and review it; do not overwrite or auto-repair the evidence.
 
+For a task using multiple agents, record each bounded assignment when delegated:
+
+```bash
+context-checkpoint team --task-id task-YYYYMMDD-HHMMSS-abcdef \
+  --agent-id researcher --role Research \
+  --assignment "Inspect the named module" --status assigned \
+  --next-action "Inspect the module"
+```
+
+Update the agent's status, next action, and concise evidence at handoff. On recovery, these are last reported facts, not live agent processes. Verify completed output and reassign unfinished work only when current instructions authorize delegation.
+
 ## Uninstall
 
 Remove the Python package:

@@ -16,6 +16,7 @@ Each task has five generated files:
 - `进度.md`: phase, status, completed work, pending work, blockers, and next action.
 - `证据.md`: concise verification and error evidence.
 - `恢复包.md`: the minimum state a new session needs.
+- `state.json` may also hold a bounded `team` list. Each entry records an agent id, role, assignment, last reported status, next action, and concise evidence. These are checkpoint facts, not live process state.
 - `state.json`: canonical structured state, the immutable original task title, a monotonic revision, and hashes of the four Markdown views.
 
 Mutations for the same task are serialized through a private lock under `08_任务状态/.locks/`. This prevents overlapping tool calls from overwriting a newer phase or evidence entry.
@@ -58,6 +59,18 @@ python3 scripts/context_checkpoint.py evidence \
   --kind test \
   --summary "Targeted suite passed: 12 tests"
 ```
+
+Record or update one agent after assignment and at each material handoff:
+
+```bash
+python3 scripts/context_checkpoint.py team \
+  --task-id <task-id> --agent-id researcher \
+  --role "Research" --assignment "Inspect the named module" \
+  --status assigned --next-action "Inspect the module" \
+  --evidence "none recorded"
+```
+
+Use the same `team` command with `--status completed --next-action "No remaining work" --evidence "Verified result in the named file"` after accepting that agent's output. Avoid transcript or sensitive input in these fields.
 
 Before recovery or completion:
 

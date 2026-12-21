@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented here.
 
+## Unreleased
+
+### Added
+
+- Bounded agent assignment records in checkpoints and recovery packages.
+- Recovery guidance for reconciling completed work and reassigning unfinished agent work.
+
+### Fixed
+
+- Include the generated recovery package path in the package itself.
+
 ## 0.1.0 - 2026-12-14
 
 ### Added

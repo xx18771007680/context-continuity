@@ -81,6 +81,31 @@ class ContextCheckpointTests(unittest.TestCase):
         state = json.loads(state_path.read_text(encoding="utf-8"))
         self.assertEqual(state["original_title"], "Keep the original fixture title")
 
+    def test_agent_assignment_survives_recovery_and_reconciliation(self) -> None:
+        payload = self.init_task("task-20261001-team01")
+        task_id = str(payload["task_id"])
+        self.run_cli(
+            "team", "--task-id", task_id, "--agent-id", "researcher",
+            "--role", "Research", "--assignment", "Inspect the fixture",
+            "--status", "running", "--next-action", "Check the fixture",
+            "--evidence", "none recorded",
+        )
+        task_dir = Path(str(payload["task_dir"]))
+        recovery = (task_dir / "恢复包.md").read_text(encoding="utf-8")
+        self.assertIn("researcher", recovery)
+        self.assertIn("上次记录，不代表当前仍在运行", recovery)
+        self.assertIn("Check the fixture", recovery)
+        self.run_cli("validate", "--task-id", task_id)
+        self.run_cli(
+            "team", "--task-id", task_id, "--agent-id", "researcher",
+            "--status", "completed", "--next-action", "No remaining work",
+            "--evidence", "Fixture inspection verified",
+        )
+        state = json.loads((task_dir / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["team"][0]["status"], "completed")
+        self.assertEqual(state["team"][0]["assignment"], "Inspect the fixture")
+        self.run_cli("validate", "--task-id", task_id)
+
     def test_checkpoint_evidence_and_completion(self) -> None:
         payload = self.init_task("task-20261001-test02")
         task_id = str(payload["task_id"])

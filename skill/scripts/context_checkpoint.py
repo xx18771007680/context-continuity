@@ -33,6 +33,8 @@ VIEW_FILES = {
     "recovery": "恢复包.md",
 }
 ALLOWED_STATUSES = {"active", "blocked", "completed"}
+AGENT_STATUSES = {"assigned", "running", "blocked", "completed"}
+AGENT_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 TASK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{7,63}$")
 MAX_TEXT = 800
 MAX_OBJECTIVE = 1200
@@ -183,7 +185,14 @@ def original_title(state: dict[str, Any]) -> str:
     return objective.splitlines()[0][:MAX_TITLE]
 
 
-def render_views(state: dict[str, Any]) -> dict[str, str]:
+def render_views(state: dict[str, Any], task_dir: Path | None = None) -> dict[str, str]:
+    team = state.get("team", [])
+    team_lines = [
+        f"- `{item['agent_id']}` | {item['role']} | `{item['status']}` | "
+        f"分工：{item['assignment']} | 恢复动作：{item['next_action']} | "
+        f"证据：{item['evidence']}"
+        for item in team
+    ]
     task_card = f"""# 任务卡
 
 - 任务 ID：`{state['task_id']}`
@@ -240,9 +249,15 @@ def render_views(state: dict[str, Any]) -> dict[str, str]:
     recent_lines = [
         f"{item['at']} | `{item['kind']}` | {item['summary']}" for item in recent_evidence
     ]
+    recovery_path = (
+        str((task_dir / VIEW_FILES["recovery"]).resolve())
+        if task_dir is not None
+        else "（保存后由控制器确定）"
+    )
     recovery = f"""# 恢复包
 
 - 任务 ID：`{state['task_id']}`
+- 恢复包绝对路径：`{recovery_path}`
 - 原始任务标题：{original_title(state)}
 - 更新时间：{state['updated_at']}
 - 当前阶段：`{state['phase']}`
@@ -273,6 +288,10 @@ def render_views(state: dict[str, Any]) -> dict[str, str]:
 ## 最近证据
 
 {bullets(recent_lines)}
+
+## Agent 分工（上次记录，不代表当前仍在运行）
+
+{bullets(team_lines)}
 
 ## 下一动作
 
@@ -324,6 +343,23 @@ def validate_state_shape(state: dict[str, Any]) -> None:
         validate_timestamp("evidence timestamp", item.get("at"))
         validate_text("evidence kind", str(item.get("kind", "")), 80)
         validate_text("evidence summary", str(item.get("summary", "")))
+    team = state.get("team", [])
+    if not isinstance(team, list) or len(team) > MAX_ITEMS:
+        raise CheckpointError("team must be a bounded list")
+    seen_agents: set[str] = set()
+    for item in team:
+        if not isinstance(item, dict):
+            raise CheckpointError("invalid team entry")
+        agent_id = item.get("agent_id")
+        if not isinstance(agent_id, str) or not AGENT_ID_RE.fullmatch(agent_id):
+            raise CheckpointError("invalid agent id")
+        if agent_id in seen_agents:
+            raise CheckpointError("duplicate agent id")
+        seen_agents.add(agent_id)
+        if item.get("status") not in AGENT_STATUSES:
+            raise CheckpointError("invalid agent status")
+        for key in ("role", "assignment", "next_action", "evidence"):
+            validate_text(f"team {key}", str(item.get(key, "")))
     if state["status"] == "completed" and (state["pending"] or state["blockers"]):
         raise CheckpointError("completed tasks cannot retain pending work or blockers")
 
@@ -367,7 +403,7 @@ def load_state(task_dir: Path) -> dict[str, Any]:
 
 def save_state(task_dir: Path, state: dict[str, Any]) -> None:
     validate_state_shape(state)
-    views = render_views(state)
+    views = render_views(state, task_dir)
     task_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     task_dir.chmod(0o700)
     for key, content in views.items():
@@ -446,6 +482,7 @@ def command_init(args: argparse.Namespace) -> None:
             "blockers": [],
             "next_action": validate_text("next_action", args.next_action),
             "evidence": [],
+            "team": [],
             "files": dict(VIEW_FILES),
             "file_hashes": {},
         }
@@ -507,6 +544,36 @@ def command_evidence(args: argparse.Namespace) -> None:
         state["updated_at"] = item["at"]
         save_state(task_dir, state)
         sync_controller_root_binding(root, state)
+        output_summary(task_dir, state)
+
+
+def command_team(args: argparse.Namespace) -> None:
+    root = state_root(args.root)
+    with task_lock(root, args.task_id):
+        task_dir = locate_task(root, args.task_id, active_only=True)
+        state = copy.deepcopy(validate_bundle(task_dir))
+        agent_id = args.agent_id
+        if not AGENT_ID_RE.fullmatch(agent_id):
+            raise CheckpointError("invalid agent id")
+        team = state.setdefault("team", [])
+        previous = next((item for item in team if item["agent_id"] == agent_id), None)
+        if previous is None and not all((args.role, args.assignment, args.next_action)):
+            raise CheckpointError("new agent requires role, assignment, and next action")
+        entry = {
+            "agent_id": agent_id,
+            "role": args.role or (previous or {}).get("role"),
+            "assignment": args.assignment or (previous or {}).get("assignment"),
+            "status": args.status or (previous or {}).get("status", "assigned"),
+            "next_action": args.next_action or (previous or {}).get("next_action"),
+            "evidence": args.evidence or (previous or {}).get("evidence", "none recorded"),
+        }
+        if previous is None:
+            team.append(entry)
+        else:
+            team[team.index(previous)] = entry
+        state["revision"] += 1
+        state["updated_at"] = utc_now()
+        save_state(task_dir, state)
         output_summary(task_dir, state)
 
 
@@ -588,6 +655,16 @@ def build_parser() -> argparse.ArgumentParser:
     evidence_parser.add_argument("--kind", required=True)
     evidence_parser.add_argument("--summary", required=True)
     evidence_parser.set_defaults(handler=command_evidence)
+
+    team_parser = subparsers.add_parser("team", help="record one agent's last reported assignment")
+    team_parser.add_argument("--task-id", required=True)
+    team_parser.add_argument("--agent-id", required=True)
+    team_parser.add_argument("--role")
+    team_parser.add_argument("--assignment")
+    team_parser.add_argument("--status", choices=sorted(AGENT_STATUSES))
+    team_parser.add_argument("--next-action")
+    team_parser.add_argument("--evidence")
+    team_parser.set_defaults(handler=command_team)
 
     for name, help_text, handler in (
         ("validate", "validate schema and file hashes", command_validate),
